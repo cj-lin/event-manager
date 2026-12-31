@@ -84,7 +84,8 @@ class TriggerItem:
 
     def __post_init__(self, watch):
         self.file = (watch / resolve_path_all(self.file, False)).resolve()
-        self.pattern = re.compile(str(self.file))
+        # Keep Windows path separators from being read as regex escapes.
+        self.pattern = re.compile(self.file.as_posix())
         if self.backup:
             self.backup = (watch / resolve_path_all(self.backup, False)).resolve()
 
@@ -142,16 +143,23 @@ class EventManager:
                 )
 
                 if "File" in item:
-                    trigger = TriggerItem(
-                        file=item["File"],
-                        event=name,
-                        backup=item.get("Backup"),
-                        watch=self.config.watch,
-                    )
-                    self.triggers.append(trigger)
+                    files = item["File"]
+                    if not isinstance(files, list):
+                        files = [files]
+                    if not files or not all(isinstance(f, str) and f for f in files):
+                        raise ValueError(f"Invalid File pattern list for event {name}")
 
-                    if not self.config.recursive and trigger.file.parent.is_dir():
-                        self.filewatcher.add_watch(trigger.file.parent)
+                    for pattern in files:
+                        trigger = TriggerItem(
+                            file=pattern,
+                            event=name,
+                            backup=item.get("Backup"),
+                            watch=self.config.watch,
+                        )
+                        self.triggers.append(trigger)
+
+                        if not self.config.recursive and trigger.file.parent.is_dir():
+                            self.filewatcher.add_watch(trigger.file.parent)
 
                 elif "Cron" in item:
                     self.crontab.add_rule(item["Cron"], name)
@@ -209,15 +217,18 @@ class EventManager:
             elif status == "rmdir":
                 # With watchfiles, directory removal is handled automatically
                 self.config.log.debug("detected directory removal %s", str(pathname))
-                # Update internal watch state to remove deleted directory
-                # No manual state update needed; watchfiles handles removal automatically.
 
             elif status == "file":
                 self.config.log.debug("detected file %s", str(pathname))
 
+                path = pathname.as_posix()
+                matched_events = set()
                 for trigger in self.triggers:
-                    match = trigger.pattern.match(str(pathname))
+                    if trigger.event in matched_events:
+                        continue
+                    match = trigger.pattern.match(path)
                     if match:
+                        matched_events.add(trigger.event)
                         mapping = {
                             **match.groupdict(),
                             **{str(i): j for i, j in enumerate(match.groups(), 1)},
