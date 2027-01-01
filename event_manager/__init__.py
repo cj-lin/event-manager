@@ -8,6 +8,7 @@ Author: CJ Lin
 Command line wrapper of event-manager.
 """
 
+import asyncio
 import os
 import pathlib
 import subprocess
@@ -55,18 +56,19 @@ def cli():
 @click.option("-v", is_flag=True, help="debug mode")
 def start(d, f, log_prefix, c, r, a, e, v):
     """start event-manager"""
-    event_manager.EventManager(
-        event_manager.GeneralConfig(
-            watch=d,
-            conf=f,
-            log=log_prefix,
-            concurrent=c,
-            recursive=r,
-            refresh=a,
-            delete=e,
-            debug=v,
-        )
-    ).run()
+    config = event_manager.GeneralConfig(
+        watch=d,
+        conf=f,
+        log=log_prefix,
+        concurrent=c,
+        recursive=r,
+        refresh=a,
+        delete=e,
+        debug=v,
+    )
+    # Python 3.14 no longer creates a loop implicitly for get_event_loop().
+    with asyncio.Runner():
+        event_manager.EventManager(config).run()
 
 
 @cli.group(help="manage config of event-manager")
