@@ -34,9 +34,29 @@ Each event can include the following fields.
 * File: One file path pattern or a list of patterns with regular expression groups.
 * Process: Shell command to run when the event is detected.
 * Timeout: Timeout before ``Process`` terminated.
-* Success: Shell execution after ``Process`` succeeded.
-* Fail: Shell execution after ``Process`` failed.
+* Success: Name of the event to run after ``Process`` succeeded.
+* Fail: Name of the event to run after ``Process`` failed.
 * Backup: Destination for a copy of the matching file.
+
+`Success` and `Fail` link events into a graph. A follow-up event needs only
+`Process`, and it can use the capture groups of the file that started the chain.
+
+```yaml
+Events:
+  import:
+    File: incoming/(?P<name>[A-Za-z0-9_-]+[.]csv)$
+    Process: load-csv $file
+    Success: report
+    Fail: alert
+  report:
+    Process: echo "Imported $name"
+  alert:
+    Process: echo "Could not import $name"
+```
+
+The links are checked when the config is loaded. Names that are not defined under
+`Events` and links that form a cycle, including an event that links to itself,
+are reported as errors.
 
 # test
 

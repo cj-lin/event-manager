@@ -19,7 +19,7 @@ import string
 import psutil
 import yaml
 
-from . import cron, file_watch, log
+from . import cron, file_watch, graph, log
 
 
 def resolve_path_all(path: pathlib.Path, resolve: bool = True) -> pathlib.Path:
@@ -131,11 +131,11 @@ class EventManager:
                 **yml_conf["General"],
             )
         self.triggers = []
-        self.events = {}
+        events = {}
 
         for name, item in yml_conf["Events"].items():
             if "Process" in item:
-                self.events[name] = EventItem(
+                events[name] = EventItem(
                     process=item["Process"],
                     timeout=item.get("Timeout"),
                     success=item.get("Success"),
@@ -163,6 +163,8 @@ class EventManager:
 
                 elif "Cron" in item:
                     self.crontab.add_rule(item["Cron"], name)
+
+        self.events = graph.EventGraph(events)
 
         if self.config.recursive:
             self.filewatcher.rec_add_watch(self.config.watch)
